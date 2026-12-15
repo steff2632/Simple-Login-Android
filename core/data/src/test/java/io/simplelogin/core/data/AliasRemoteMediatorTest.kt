@@ -117,6 +117,38 @@ class AliasRemoteMediatorTest {
     }
 
     @Test
+    fun statsOrMailboxFailureLeavesExistingRowsAndMetadataUntouched() = runTest {
+        val cached = alias(3)
+        val originalMeta = SyncMetaEntity("ALL", 1, 1L, 10L)
+        database.aliasDao().insertAliases(listOf(cached.toEntity()))
+        database.aliasDao().insertMemberships(listOf(AliasFilterMembershipEntity(cached.id.value, "ALL")))
+        database.syncMetaDao().upsert(originalMeta)
+        datasource.pages[0] = listOf(alias(4))
+
+        datasource.failStats = true
+        assertTrue(mediator().load(LoadType.REFRESH, pagingState) is androidx.paging.RemoteMediator.MediatorResult.Error)
+        datasource.failStats = false
+        mailboxDatasource.failMailboxes = true
+        assertTrue(mediator().load(LoadType.REFRESH, pagingState) is androidx.paging.RemoteMediator.MediatorResult.Error)
+
+        assertTrue(database.aliasDao().contains(cached.id.value))
+        assertFalse(database.aliasDao().contains(4))
+        assertEquals(1, database.aliasDao().countMembership("ALL"))
+        assertEquals(originalMeta, database.syncMetaDao().get("ALL"))
+    }
+
+    @Test
+    fun prependAndAppendWithoutNextPageDoNotFetch() = runTest {
+        val mediator = mediator()
+        val prepend = mediator.load(LoadType.PREPEND, pagingState)
+        val append = mediator.load(LoadType.APPEND, pagingState)
+
+        assertTrue((prepend as androidx.paging.RemoteMediator.MediatorResult.Success).endOfPaginationReached)
+        assertTrue((append as androidx.paging.RemoteMediator.MediatorResult.Success).endOfPaginationReached)
+        assertEquals(emptyList<Int>(), datasource.requestedPages)
+    }
+
+    @Test
     fun offlineInitializationKeepsCachedRowsAvailableWithoutFetching() = runTest {
         val cached = alias(7)
         database.aliasDao().insertAliases(listOf(cached.toEntity()))
@@ -257,21 +289,25 @@ class AliasRemoteMediatorTest {
 
     private class FakeAliasesDatasource : AliasesRemoteDatasource {
         val pages = mutableMapOf<Int, List<Alias>>()
+        val requestedPages = mutableListOf<Int>()
         var failAliases = false
+        var failStats = false
 
         override suspend fun fetchStats(apiKey: ApiKey): Result<Stats, ApiError> =
-            Result.Success(Stats(2, 0, 0, 0))
+            if (failStats) Result.Failure(ApiError.NoConnection) else Result.Success(Stats(2, 0, 0, 0))
 
         override suspend fun fetchAliases(
             apiKey: ApiKey,
             filterMode: AliasFilterMode,
             pageId: Int
-        ): Result<io.simplelogin.core.model.api.Aliases, ApiError> =
-            if (failAliases) {
+        ): Result<io.simplelogin.core.model.api.Aliases, ApiError> {
+            requestedPages += pageId
+            return if (failAliases) {
                 Result.Failure(ApiError.NoConnection)
             } else {
                 Result.Success(io.simplelogin.core.model.api.Aliases(pages[pageId].orEmpty()))
             }
+        }
 
         override suspend fun searchAliases(
             apiKey: ApiKey,
@@ -297,9 +333,10 @@ class AliasRemoteMediatorTest {
 
     private class FakeMailboxesDatasource : MailboxesRemoteDatasource {
         var mailboxes = emptyList<Mailbox>()
+        var failMailboxes = false
 
         override suspend fun getMailboxes(apiKey: ApiKey): Result<Mailboxes, ApiError> =
-            Result.Success(Mailboxes(mailboxes))
+            if (failMailboxes) Result.Failure(ApiError.NoConnection) else Result.Success(Mailboxes(mailboxes))
 
         override suspend fun createMailbox(
             apiKey: ApiKey,

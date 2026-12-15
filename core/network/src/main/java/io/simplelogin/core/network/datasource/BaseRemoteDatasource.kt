@@ -1,5 +1,6 @@
 package io.simplelogin.core.network.datasource
 
+import android.util.Log
 import com.google.gson.Gson
 import io.simplelogin.core.model.Result
 import io.simplelogin.core.model.api.ApiError
@@ -29,8 +30,10 @@ open class BaseRemoteDatasource {
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
+            Log.e("BaseRemoteDatasource", "No connection", e)
             Result.Failure(ApiError.NoConnection)
         } catch (e: Exception) {
+            Log.e("BaseRemoteDatasource", "Unknown error", e)
             Result.Failure(ApiError.UnknownError(e))
         }
     }

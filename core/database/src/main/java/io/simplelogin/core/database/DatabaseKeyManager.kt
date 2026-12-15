@@ -18,6 +18,7 @@ class DatabaseKeyManager @Inject constructor(
     private val keyFile: File
         get() = File(context.noBackupFilesDir, KEY_FILE_NAME)
 
+    @Suppress("TooGenericExceptionCaught", "ThrowsCount")
     @Synchronized
     fun getOrCreatePassphrase(): ByteArray {
         val file = keyFile
