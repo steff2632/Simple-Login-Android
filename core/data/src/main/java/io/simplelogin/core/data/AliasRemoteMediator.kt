@@ -16,8 +16,11 @@ import io.simplelogin.core.database.replaceAllIfChanged
 import io.simplelogin.core.database.toEntity
 import io.simplelogin.core.database.upsertIfChanged
 import io.simplelogin.core.model.Result
+import io.simplelogin.core.model.api.Alias
 import io.simplelogin.core.model.api.ApiError
 import io.simplelogin.core.model.api.ApiKey
+import io.simplelogin.core.model.api.Mailboxes
+import io.simplelogin.core.model.api.Stats
 import io.simplelogin.core.model.ui.AliasFilterMode
 import io.simplelogin.core.network.datasource.AliasesRemoteDatasource
 import io.simplelogin.core.network.datasource.MailboxesRemoteDatasource
@@ -45,6 +48,7 @@ class AliasRemoteMediator(
         else -> InitializeAction.LAUNCH_INITIAL_REFRESH
     }
 
+    @Suppress("ReturnCount")
     override suspend fun load(
         loadType: LoadType,
         state: PagingState<Int, AliasWithMailboxes>
@@ -54,35 +58,10 @@ class AliasRemoteMediator(
         }
 
         val meta = syncMetaDao.get(filterMode.name)
-        val page = when (loadType) {
-            LoadType.REFRESH -> 0
-            LoadType.PREPEND -> return MediatorResult.Success(endOfPaginationReached = true)
-            LoadType.APPEND -> meta?.next_page ?: return MediatorResult.Success(
-                endOfPaginationReached = true
-            )
-        }
+        val page = pageFor(loadType, meta)
+            ?: return MediatorResult.Success(endOfPaginationReached = true)
 
-        val (aliasesResult, statsResult, mailboxResult) = coroutineScope {
-            val aliasesDeferred = async {
-                aliasesDatasource.fetchAliases(
-                    apiKey = apiKey,
-                    filterMode = filterMode,
-                    pageId = page
-                )
-            }
-            val statsDeferred = if (loadType == LoadType.REFRESH && filterMode == AliasFilterMode.ALL) {
-                async { aliasesDatasource.fetchStats(apiKey) }
-            } else {
-                null
-            }
-            val mailboxesDeferred =
-                if (loadType == LoadType.REFRESH && filterMode == AliasFilterMode.ALL) {
-                    async { mailboxesDatasource.getMailboxes(apiKey) }
-                } else {
-                    null
-                }
-            Triple(aliasesDeferred.await(), statsDeferred?.await(), mailboxesDeferred?.await())
-        }
+        val (aliasesResult, statsResult, mailboxResult) = fetchPage(loadType, page)
         val aliases = when (aliasesResult) {
             is Result.Success -> aliasesResult.value.aliases
             is Result.Failure -> return MediatorResult.Error(PagingApiException(aliasesResult.error))
@@ -95,6 +74,53 @@ class AliasRemoteMediator(
             return MediatorResult.Error(PagingApiException(mailboxResult.error))
         }
 
+        savePage(
+            loadType = loadType,
+            page = page,
+            meta = meta,
+            aliases = aliases,
+            stats = (statsResult as? Result.Success)?.value,
+            mailboxes = (mailboxResult as? Result.Success)?.value
+        )
+        return MediatorResult.Success(endOfPaginationReached = aliases.isEmpty())
+    }
+
+    private fun pageFor(loadType: LoadType, meta: SyncMetaEntity?): Int? = when (loadType) {
+        LoadType.REFRESH -> 0
+        LoadType.PREPEND -> null
+        LoadType.APPEND -> meta?.next_page
+    }
+
+    private suspend fun fetchPage(loadType: LoadType, page: Int) = coroutineScope {
+        val aliasesDeferred = async {
+            aliasesDatasource.fetchAliases(
+                apiKey = apiKey,
+                filterMode = filterMode,
+                pageId = page
+            )
+        }
+        val statsDeferred = if (loadType == LoadType.REFRESH && filterMode == AliasFilterMode.ALL) {
+            async { aliasesDatasource.fetchStats(apiKey) }
+        } else {
+            null
+        }
+        val mailboxesDeferred =
+            if (loadType == LoadType.REFRESH && filterMode == AliasFilterMode.ALL) {
+                async { mailboxesDatasource.getMailboxes(apiKey) }
+            } else {
+                null
+            }
+        Triple(aliasesDeferred.await(), statsDeferred?.await(), mailboxesDeferred?.await())
+    }
+
+    private suspend fun savePage(
+        loadType: LoadType,
+        page: Int,
+        meta: SyncMetaEntity?,
+        aliases: List<Alias>,
+        stats: Stats?,
+        mailboxes: Mailboxes?
+    ) {
         val generation = if (loadType == LoadType.REFRESH) {
             maxOf(System.currentTimeMillis(), (meta?.generation ?: 0L) + 1L)
         } else {
@@ -117,16 +143,16 @@ class AliasRemoteMediator(
                     )
                 }
             )
-            if (mailboxResult is Result.Success) {
-                mailboxDao.replaceAllIfChanged(mailboxResult.value.value.map { it.toEntity() })
+            if (mailboxes != null) {
+                mailboxDao.replaceAllIfChanged(mailboxes.value.map { it.toEntity() })
             }
-            if (statsResult is Result.Success) {
+            if (stats != null) {
                 database.statsDao().upsertIfChanged(
                     StatsEntity(
-                        aliasCount = statsResult.value.aliasCount,
-                        blockCount = statsResult.value.blockCount,
-                        forwardCount = statsResult.value.forwardCount,
-                        replyCount = statsResult.value.replyCount,
+                        aliasCount = stats.aliasCount,
+                        blockCount = stats.blockCount,
+                        forwardCount = stats.forwardCount,
+                        replyCount = stats.replyCount,
                         updatedAt = System.currentTimeMillis()
                     )
                 )
@@ -151,6 +177,5 @@ class AliasRemoteMediator(
                 )
             )
         }
-        return MediatorResult.Success(endOfPaginationReached = aliases.isEmpty())
     }
 }

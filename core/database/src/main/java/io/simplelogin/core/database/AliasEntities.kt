@@ -12,6 +12,7 @@ import io.simplelogin.core.model.api.AliasId
 import io.simplelogin.core.model.api.Mailbox
 import io.simplelogin.core.model.api.MailboxLite
 
+@Suppress("ConstructorParameterNaming")
 @Entity(
     tableName = "aliases",
     indices = [Index(value = ["pinned", "sort_timestamp", "id"])]
@@ -55,6 +56,7 @@ data class MailboxEntity(
     val verified: Boolean?
 )
 
+@Suppress("ConstructorParameterNaming")
 @Entity(
     tableName = "alias_mailbox",
     primaryKeys = ["alias_id", "mailbox_id"],
@@ -76,6 +78,7 @@ data class MailboxEntity(
 )
 data class AliasMailboxEntity(val alias_id: Int, val mailbox_id: Int)
 
+@Suppress("ConstructorParameterNaming")
 @Entity(
     tableName = "alias_filter_membership",
     primaryKeys = ["alias_id", "filter_mode"],
@@ -95,6 +98,7 @@ data class AliasFilterMembershipEntity(
 )
 
 // Kept separate from alias_filter_membership so recording a refresh doesn't invalidate the list query.
+@Suppress("ConstructorParameterNaming")
 @Entity(
     tableName = "alias_filter_seen",
     primaryKeys = ["alias_id", "filter_mode"],
@@ -124,6 +128,7 @@ data class StatsEntity(
     val updatedAt: Long
 )
 
+@Suppress("ConstructorParameterNaming")
 @Entity(tableName = "sync_meta")
 data class SyncMetaEntity(
     @androidx.room.PrimaryKey val filter_mode: String,
@@ -220,6 +225,7 @@ fun MailboxLite.toEntity() = MailboxEntity(
     verified = null
 )
 
+@Suppress("ReturnCount")
 fun MailboxEntity.toModelOrNull(): Mailbox? {
     val mailboxDefault = isDefault ?: return null
     val created = creationTimestamp ?: return null
