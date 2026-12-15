@@ -8,6 +8,15 @@ SimpleLogin is an open source solution to protect your email inbox. This reposit
 - Play Store: [https://play.google.com/store/apps/details?id=io.simplelogin.android](https://play.google.com/store/apps/details?id=io.simplelogin.android)
 - F-Droid: [https://f-droid.org/packages/io.simplelogin.android.fdroid/](https://f-droid.org/packages/io.simplelogin.android.fdroid/)
 
+## Releases
+
+Each push to `main` creates a release with signed Play Store and F-Droid APKs.
+The tag increments the patch component of the highest existing semantic-version
+tag (including alpha and beta tags) and appends the abbreviated commit hash,
+for example `V2.0.1-abcdef1`. An initial semantic-version tag must already
+exist. The release workflow requires the existing signing secrets.
+Concurrent main-branch releases are queued, up to GitHub's limit of 100 pending runs.
+
 ## License
 Copyright 2020-2026 SimpleLogin
 
