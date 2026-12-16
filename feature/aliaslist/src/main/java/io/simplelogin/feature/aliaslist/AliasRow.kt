@@ -71,7 +71,7 @@ fun AliasRow(
     swipeFromStartToEndAction: SwipeAction,
     swipeFromEndToStartAction: SwipeAction,
     onAction: ((AliasAction) -> Unit)? // null when previewing
-) = key(alias, displayInfos, swipeFromStartToEndAction, swipeFromEndToStartAction) {
+) = key(alias.id, swipeFromStartToEndAction, swipeFromEndToStartAction) {
     var showDeleteDialog by remember { mutableStateOf(false) }
 
     val dismissState = rememberSwipeToDismissBoxState()
@@ -122,7 +122,7 @@ fun AliasRow(
         enableDismissFromEndToStart = swipeFromEndToStartAction != SwipeAction.NONE,
         backgroundContent = {
             val direction = dismissState.dismissDirection
-            val isSwiping = dismissState.progress > 0.01f
+            val isSwiping = direction != SwipeToDismissBoxValue.Settled && dismissState.progress > 0.01f
 
             val backgroundColor = when (direction) {
                 SwipeToDismissBoxValue.StartToEnd -> swipeFromStartToEndAction.color(alias)
@@ -199,7 +199,6 @@ private fun AliasCellContent(
     displayInfos: List<AliasDisplayInfo>,
     onAction: (AliasAction) -> Unit
 ) {
-    val mailboxes = alias.mailboxes.joinToString(separator = ", ") { it.email }
     var showOptions by remember { mutableStateOf(false) }
     val closeOptionsAndSendAction: (AliasAction) -> Unit = {
         showOptions = false
@@ -304,6 +303,9 @@ private fun AliasCellContent(
         }
 
         if (displayInfos.contains(AliasDisplayInfo.MAILBOXES)) {
+            val mailboxes = remember(alias.mailboxes) {
+                alias.mailboxes.joinToString(separator = ", ") { it.email }
+            }
             Text(text = mailboxes)
         }
     }

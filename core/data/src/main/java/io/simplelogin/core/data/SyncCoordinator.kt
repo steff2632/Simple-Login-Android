@@ -24,14 +24,22 @@ class SyncCoordinator @Inject constructor(
             .drop(1)
             .filter { it }
             .map { Unit },
-        foregroundEvents()
+        foregroundEvents(ProcessLifecycleOwner.get().lifecycle)
     )
 
-    private fun foregroundEvents(): Flow<Unit> = callbackFlow {
+    internal fun foregroundEvents(lifecycle: Lifecycle): Flow<Unit> = callbackFlow {
+        var stopped = false
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START) trySend(Unit)
+            when (event) {
+                Lifecycle.Event.ON_STOP -> stopped = true
+                Lifecycle.Event.ON_START -> {
+                    // addObserver replays ON_START when the app is already foregrounded.
+                    if (stopped) trySend(Unit)
+                    stopped = false
+                }
+                else -> Unit
+            }
         }
-        val lifecycle = ProcessLifecycleOwner.get().lifecycle
         lifecycle.addObserver(observer)
         awaitClose { lifecycle.removeObserver(observer) }
     }

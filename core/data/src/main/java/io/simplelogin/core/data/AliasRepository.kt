@@ -42,22 +42,18 @@ class AliasRepository @Inject constructor(
     private val connectivityObserver: NetworkStatus
 ) {
     fun aliases(apiKeyValue: String, filterMode: AliasFilterMode): Flow<PagingData<Alias>> =
-        connectivityObserver.observe()
-            .distinctUntilChanged()
-            .flatMapLatest {
-                Pager(
-                    config = PagingConfig(pageSize = PAGE_SIZE, enablePlaceholders = false),
-                    remoteMediator = AliasRemoteMediator(
-                        apiKey = ApiKey(apiKeyValue),
-                        filterMode = filterMode,
-                        database = database,
-                        aliasesDatasource = aliasesDatasource,
-                        mailboxesDatasource = mailboxesDatasource,
-                        connectivityObserver = connectivityObserver
-                    ),
-                    pagingSourceFactory = { database.aliasDao().pagingSource(filterMode.name) }
-                ).flow
-            }
+        Pager(
+            config = PagingConfig(pageSize = PAGE_SIZE, enablePlaceholders = false),
+            remoteMediator = AliasRemoteMediator(
+                apiKey = ApiKey(apiKeyValue),
+                filterMode = filterMode,
+                database = database,
+                aliasesDatasource = aliasesDatasource,
+                mailboxesDatasource = mailboxesDatasource,
+                connectivityObserver = connectivityObserver
+            ),
+            pagingSourceFactory = { database.aliasDao().pagingSource(filterMode.name) }
+        ).flow
             .map { pagingData -> pagingData.map(AliasWithMailboxes::toModel) }
 
     fun search(apiKeyValue: String, query: String): Flow<PagingData<Alias>> =

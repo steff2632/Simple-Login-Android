@@ -19,6 +19,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,11 +71,19 @@ fun AliasList(
     }
     val refreshing = refreshState is LoadState.Loading
     val fetching = appendState is LoadState.Loading
+    var userRefreshRequested by remember(aliases) { mutableStateOf(false) }
+
+    LaunchedEffect(refreshState) {
+        if (!refreshing) userRefreshRequested = false
+    }
 
     PullToRefreshBox(
         modifier = modifier,
-        isRefreshing = refreshing,
-        onRefresh = onRefresh
+        isRefreshing = shouldShowRefreshIndicator(refreshState, aliases.itemCount, userRefreshRequested),
+        onRefresh = {
+            userRefreshRequested = true
+            onRefresh()
+        }
     ) {
         LazyColumn(
             contentPadding = PaddingValues(
@@ -81,26 +94,28 @@ fun AliasList(
             state = listState
         ) {
             stats?.let {
-                item {
+                item(contentType = "stats") {
                     StatsGrid(stats = it)
                 }
             }
 
-            item {
+            item(contentType = "spacer") {
                 Spacer(modifier = Modifier.height(Spacing.regular))
             }
 
             noAliasesMessage?.let {
-                item {
+                item(contentType = "empty") {
                     if (aliases.itemCount == 0 && !refreshing && currentError == null) {
                         Text(text = it)
                     }
                 }
             }
 
-            items(count = aliases.itemCount, key = { index ->
-                aliases.peek(index)?.id?.value ?: index
-            }) { index ->
+            items(
+                count = aliases.itemCount,
+                key = { index -> aliases.peek(index)?.id?.value ?: index },
+                contentType = { "alias" }
+            ) { index ->
                 val alias = aliases[index] ?: return@items
                 AliasRow(
                     modifier = Modifier
@@ -126,7 +141,7 @@ fun AliasList(
                     HorizontalDivider()
                 }
             }
-            item {
+            item(contentType = "loading") {
                 AnimatedVisibility(
                     visible = fetching,
                     enter = EnterTransition.None,
@@ -143,13 +158,19 @@ fun AliasList(
             }
 
             if (currentError != null) {
-                item {
+                item(contentType = "error") {
                     RetryButton(error = currentError, onRetry = onRetry)
                 }
             }
         }
     }
 }
+
+internal fun shouldShowRefreshIndicator(
+    refreshState: LoadState,
+    itemCount: Int,
+    userRefreshRequested: Boolean
+): Boolean = refreshState is LoadState.Loading && (itemCount == 0 || userRefreshRequested)
 
 private fun Throwable.toApiError(): ApiError = when (this) {
     is PagingApiException -> apiError
